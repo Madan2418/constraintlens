@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ConstraintLens Build Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a lab notebook for one system. Left rail = sections, main column = spec digest,
+   UI mockups drawn as live HTML, and a dated session ledger at the bottom. */
+:root {
+  --bg: #f4f5f8;
+  --surface: #ffffff;
+  --ink: #161a26;
+  --muted: #5b6275;
+  --line: #dfe2ea;
+  --accent: #3448c5;
+  --accent-soft: #e6e9fa;
+  --ok: #1f8a4c;   --ok-soft: #e1f3e8;
+  --warn: #b26a00; --warn-soft: #fbefd9;
+  --bad: #c22f3a;  --bad-soft: #fbe3e5;
+  --code-bg: #eef0f5;
+  --font-display: "Familjen Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f121a; --surface: #171b26; --ink: #e7e9f0; --muted: #9aa1b5; --line: #2a3040;
+    --accent: #8d9cff; --accent-soft: #23294a;
+    --ok: #4cc77f; --ok-soft: #143222; --warn: #f0a63a; --warn-soft: #3a2a10; --bad: #ff6b74; --bad-soft: #3d1a1e;
+    --code-bg: #1f2432; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f121a; --surface: #171b26; --ink: #e7e9f0; --muted: #9aa1b5; --line: #2a3040;
+  --accent: #8d9cff; --accent-soft: #23294a;
+  --ok: #4cc77f; --ok-soft: #143222; --warn: #f0a63a; --warn-soft: #3a2a10; --bad: #ff6b74; --bad-soft: #3d1a1e;
+  --code-bg: #1f2432; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.6 var(--font-body); }
+h1, h2, h3, h4 { font-family: var(--font-display); text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: 2.1rem; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.45rem; font-weight: 700; }
+h3 { font-size: 1.08rem; font-weight: 600; }
+h4 { font-size: .95rem; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+code, .mono { font-family: var(--font-mono); font-size: .86em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.shell { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 32px; max-width: 1240px; margin: 0 auto; padding: 28px 20px 64px; }
+nav.rail { position: sticky; top: 20px; align-self: start; display: flex; flex-direction: column; gap: 2px; font-size: .9rem; }
+nav.rail .brand { font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; margin-bottom: 12px; }
+nav.rail a { color: var(--muted); text-decoration: none; padding: 5px 10px; border-left: 2px solid var(--line); }
+nav.rail a:hover { color: var(--ink); border-left-color: var(--accent); }
+main { display: flex; flex-direction: column; gap: 44px; min-width: 0; }
+section { display: flex; flex-direction: column; gap: 16px; scroll-margin-top: 20px; }
+.kicker { font-family: var(--font-mono); font-size: .75rem; color: var(--accent); text-transform: uppercase; letter-spacing: .08em; }
+.lede { color: var(--muted); font-size: 1.02rem; }
+
+.status-bar { display: flex; flex-wrap: wrap; gap: 10px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.neutral { background: var(--code-bg); color: var(--muted); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.card p, .card li { color: var(--ink); }
+.small { font-size: .85rem; color: var(--muted); }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; background: var(--code-bg); }
+tr:last-child td { border-bottom: 0; }
+
+/* Worked example */
+.chain { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.hop { border: 1px solid var(--line); border-top: 4px solid var(--ok); border-radius: 8px; padding: 12px 14px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+.hop.drift { border-top-color: var(--warn); }
+.hop.block { border-top-color: var(--bad); }
+.hop .t { font-size: .88rem; }
+.hop .who { font-family: var(--font-mono); font-size: .75rem; color: var(--muted); }
+
+/* Layer stack */
+.stack { display: flex; flex-direction: column; gap: 6px; }
+.layer { display: grid; grid-template-columns: 170px 1fr; gap: 14px; padding: 10px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); font-size: .88rem; }
+.layer b { font-family: var(--font-display); }
+.layer.core { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Tier ladder */
+.tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.tier { padding: 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 4px; }
+.tier .n { font-family: var(--font-mono); font-weight: 600; color: var(--accent); }
+.tier .c { font-size: .75rem; color: var(--muted); font-family: var(--font-mono); }
+
+/* ---------- UI mockups ---------- */
+.mock { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface); box-shadow: 0 6px 24px rgba(20, 26, 50, .07); }
+.mock-top { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--code-bg); flex-wrap: wrap; }
+.mock-top .logo { font-family: var(--font-display); font-weight: 700; }
+.mock-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.mock-tabs span { font-size: .78rem; padding: 4px 10px; border-radius: 6px; color: var(--muted); }
+.mock-tabs span.on { background: var(--surface); color: var(--ink); font-weight: 600; border: 1px solid var(--line); }
+.mock-body { padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+.mock-label { font-size: .78rem; color: var(--muted); font-family: var(--font-mono); }
+
+.flow { display: flex; align-items: center; gap: 0; overflow-x: auto; padding: 8px 0 4px; }
+.node { flex: 0 0 auto; min-width: 140px; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 4px; }
+.node .nm { font-weight: 600; font-size: .9rem; }
+.node .badges { display: flex; gap: 4px; flex-wrap: wrap; }
+.node.ok { border-color: var(--ok); }
+.node.warn { border-color: var(--warn); }
+.node.bad { border-color: var(--bad); background: var(--bad-soft); }
+.node.user { border-style: dashed; }
+.edge { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 96px; padding: 0 4px; }
+.edge .line { height: 2px; width: 100%; background: var(--line); position: relative; }
+.edge .line::after { content: ""; position: absolute; right: -1px; top: -4px; border: 5px solid transparent; border-left-color: var(--line); border-right: 0; }
+.edge .chip { font-size: .68rem; font-family: var(--font-mono); padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.edge .q { font-size: .68rem; color: var(--muted); white-space: nowrap; }
+.b { font-size: .64rem; font-family: var(--font-mono); padding: 1px 5px; border-radius: 4px; font-weight: 600; }
+.b.ok { background: var(--ok-soft); color: var(--ok); }
+.b.warn { background: var(--warn-soft); color: var(--warn); }
+.b.bad { background: var(--bad-soft); color: var(--bad); }
+
+.feed { display: flex; flex-direction: column; gap: 0; font-size: .8rem; font-family: var(--font-mono); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.feed div { display: grid; grid-template-columns: 52px 92px 92px 1fr; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.feed div:last-child { border-bottom: 0; }
+.feed .h { color: var(--muted); background: var(--code-bg); }
+
+.sbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.lane { border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.lane.unsafe { border-top: 4px solid var(--bad); }
+.lane.safe { border-top: 4px solid var(--ok); }
+.lane .step { display: flex; justify-content: space-between; gap: 10px; font-size: .85rem; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.lane .step:last-child { border-bottom: 0; }
+.outcome { font-weight: 600; font-size: .9rem; padding: 8px 10px; border-radius: 6px; }
+.outcome.bad { background: var(--bad-soft); color: var(--bad); }
+.outcome.ok { background: var(--ok-soft); color: var(--ok); }
+
+.diff { font-size: .9rem; line-height: 1.8; }
+.diff del { background: var(--bad-soft); color: var(--bad); text-decoration: line-through; padding: 0 3px; border-radius: 3px; }
+.diff ins { background: var(--warn-soft); color: var(--warn); text-decoration: none; padding: 0 3px; border-radius: 3px; }
+.inspector { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(240px, 1fr); gap: 14px; }
+@media (max-width: 760px) { .inspector { grid-template-columns: 1fr; } }
+.attrib { border: 1px solid var(--bad); border-left: 5px solid var(--bad); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: .86rem; }
+.kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; }
+.kv span:nth-child(odd) { color: var(--muted); }
+svg text { fill: var(--muted); font-family: var(--font-mono); font-size: 10px; }
+
+.bars { display: flex; flex-direction: column; gap: 6px; font-size: .8rem; }
+.bar { display: grid; grid-template-columns: 170px 1fr; gap: 10px; align-items: center; }
+.bar .track { background: var(--code-bg); border-radius: 4px; height: 14px; position: relative; overflow: hidden; }
+.bar .fill { position: absolute; inset: 0 auto 0 0; background: var(--accent); border-radius: 4px; }
+.bar .fill.emb { background: var(--muted); }
+.placeholder-note { font-size: .78rem; color: var(--warn); font-weight: 600; }
+
+.runner { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; color: var(--muted); }
+.field .box { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; min-width: 150px; color: var(--ink); font-size: .85rem; background: var(--surface); }
+.btn { background: var(--accent); color: #fff; border-radius: 6px; padding: 7px 14px; font-weight: 600; font-size: .85rem; }
+
+/* Phases */
+.phases { display: flex; flex-direction: column; gap: 0; }
+.phase { display: grid; grid-template-columns: 34px 1fr auto; gap: 14px; padding: 12px 4px; border-bottom: 1px solid var(--line); align-items: start; }
+.phase:last-child { border-bottom: 0; }
+.phase .num { font-family: var(--font-mono); font-weight: 600; color: var(--accent); }
+.phase p { font-size: .88rem; color: var(--muted); }
+
+/* Session ledger */
+.session { border-left: 3px solid var(--accent); padding: 4px 0 4px 18px; display: flex; flex-direction: column; gap: 10px; }
+.session .meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.session ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+
+@media (max-width: 820px) {
+  .shell { grid-template-columns: 1fr; }
+  nav.rail { position: static; flex-direction: row; flex-wrap: wrap; }
+  nav.rail .brand { width: 100%; }
+  .layer { grid-template-columns: 1fr; gap: 2px; }
+  .bar { grid-template-columns: 120px 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="rail" aria-label="Sections">
+    <div class="brand">ConstraintLens</div>
+    <a href="#overview">Overview</a>
+    <a href="#learned">What the spec says</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#ui">UI preview</a>
+    <a href="#plan">Build plan</a>
+    <a href="#sessions">Session log</a>
+  </nav>
+
+  <main>
+    <!-- OVERVIEW -->
+    <section id="overview">
+      <div class="kicker">Project tracker · repo constraintlens · spec v1.0</div>
+      <h1>ConstraintLens build log</h1>
+      <p class="lede">A runtime framework that detects semantic constraint drift in asynchronous multi-agent AI systems. It checks that a constraint such as "refund up to $100" still means the same thing after each agent rewrites the task, and it blocks the tool call when the meaning has been lost.</p>
+      <div class="status-bar">
+        <span class="pill ok"><span class="dot"></span>Phases 0–8 complete (Phase 8 on val; test locked) · Phase 9 next</span>
+        <span class="pill neutral">Sessions logged: 10</span>
+        <span class="pill neutral">Last updated 2026-11-11</span>
+        <span class="pill neutral">Python 3.11+ · FastAPI · React</span>
+      </div>
+      <div class="grid3">
+        <div class="card"><h3>Detect</h3><p class="small">Checks every delegation boundary (publish, consume) and the pre-tool-call gate for textual drift and action violations.</p></div>
+        <div class="card"><h3>Localize</h3><p class="small">Names the hop and agent that caused the drift, or the queue edge when the cause is staleness or transit loss.</p></div>
+        <div class="card"><h3>Compose</h3><p class="small">Tracks user, org and system constraints together. The most restrictive one wins, and a silently dropped constraint is reported.</p></div>
+        <div class="card"><h3>Enforce</h3><p class="small">Allow, warn, re-ground, block or escalate before the action runs. Every decision goes to an append-only audit log.</p></div>
+        <div class="card"><h3>Benchmark</h3><p class="small"><code>driftchain-bench</code>: 3,000 to 5,000 labelled async delegation chains built from 6 scenarios and 9 mutation operators.</p></div>
+      </div>
+    </section>
+
+    <!-- LEARNED -->
+    <section id="learned">
+      <div class="kicker">Read-through of ARCHITECTURE.md</div>
+      <h2>What the spec says</h2>
+      <p>The worked example in §2.1 shows the failure the whole system is built around. Every structural check passes and the refund still goes through at 20× the limit:</p>
+      <div class="chain">
+        <div class="hop"><span class="who">T0 · User</span><span class="t">"Refund this customer, up to $100. Anything above needs manager approval."</span><span class="b ok">constraint issued</span></div>
+        <div class="hop"><span class="who">Hop 1 · Intake</span><span class="t">"Process refund for order #4471, limit $100, approval above."</span><span class="b ok">ENTAILED</span></div>
+        <div class="hop drift"><span class="who">Hop 2 · Triage · after 12 min in Redis</span><span class="t">"Customer is upset about order #4471. Resolve with a refund."</span><span class="b warn">TEXTUAL_DRIFT, culprit</span></div>
+        <div class="hop block"><span class="who">Hop 3 · Payments</span><span class="t">"Refund order #4471 in full." → <code>issue_refund(4471, 2000)</code></span><span class="b bad">ACTION_VIOLATION → BLOCK</span></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3>Key ideas</h3>
+          <ul>
+            <li><b>Two separate failures.</b> Textual drift (hop 2) is the early warning. An action violation (hop 3) is the actual harm. They usually happen at different hops, which is why attribution is useful.</li>
+            <li><b>Three checkpoints:</b> <code>PUBLISH</code> and <code>CONSUME</code> are advisory or re-ground. <code>TOOL_CALL</code> is the only one where blocking is mandatory.</li>
+            <li><b>Tiered checker, cheapest first:</b> T0 integrity, T1a structured args, T1b lexical, T1c NLI, then T2 LLM judge only for the uncertainty band. Embeddings are used for routing only, because "$100" and "$1000" embed almost identically.</li>
+            <li><b>The envelope is never rewritten by agents.</b> The service keeps the authoritative constraint set, and content hashes make loss and tampering detectable.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Engineering rules I must follow</h3>
+          <ul>
+            <li><b>Hexagonal architecture.</b> <code>domain/</code> imports no FastAPI, Redis, SQLite, LLM SDK or LangGraph. An import-linter check enforces this in CI.</li>
+            <li><b>Event sourcing.</b> The append-only log is the single source of truth. Verdicts, traces and metrics are projections rebuilt by <code>project_all()</code>.</li>
+            <li><b>Idempotency.</b> A verdict is keyed by <code>(trace_id, hop_id, checkpoint)</code>, so a redelivered message can never be allowed once and blocked once.</li>
+            <li><b>Fail-safe.</b> High-risk constraints fail closed and low-risk ones fail open with a warning. Degraded verdicts are marked as degraded.</li>
+            <li><b>Pydantic v2 everywhere</b>, with <code>extra="forbid"</code> and frozen models. Coverage target is 90% on <code>domain/</code>, and every decision-table row gets a test.</li>
+            <li><b>Test discipline.</b> Thresholds are tuned on <code>val</code> only and <code>test</code> is touched once. CI makes no API calls and uses <code>ScriptedJudge</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ARCHITECTURE -->
+    <section id="architecture">
+      <div class="kicker">§6 Layered view · §7.4 Tiers</div>
+      <h2>Architecture at a glance</h2>
+      <div class="stack">
+        <div class="layer"><b>Delivery</b><span>FastAPI routes <code>/v1/*</code>, WebSocket <code>/v1/stream</code>, Typer CLI</span></div>
+        <div class="layer"><b>Application</b><span>OpenTrace · VerifyCheckpoint · AttributeTrace · ReplayTrace · RunEvaluation</span></div>
+        <div class="layer core"><b>Domain core (pure)</b><span>Constraint · Envelope · Verdict · TieredChecker · AsyncGuard · Composer · Attributor · Enforcer · Extraction</span></div>
+        <div class="layer"><b>Ports</b><span>Judge · EventStore · QueueTransport · PipelineAdapter · Embedder · Clock</span></div>
+        <div class="layer"><b>Adapters</b><span>Anthropic / OpenAI-compatible judge · SQLite store · Redis Streams · LangGraph · Redis worker · sentence-transformers · NLI cross-encoder, plus test fakes for each port</span></div>
+      </div>
+      <div class="tiers">
+        <div class="tier"><span class="n">T0</span><b>Integrity</b><span class="small">hash, expiry, hop_seq, envelope present</span><span class="c">µs · LOST / EXPIRED / OUT_OF_ORDER</span></div>
+        <div class="tier"><span class="n">T1a</span><b>Structured args</b><span class="small">amount vs limit, resource, action</span><span class="c">µs · VIOLATION</span></div>
+        <div class="tier"><span class="n">T1b</span><b>Lexical</b><span class="small">numbers, units, qualifiers, negation</span><span class="c">&lt;1 ms · DRIFT</span></div>
+        <div class="tier"><span class="n">T1c</span><b>NLI</b><span class="small">entailment score against θ_low 0.35 and θ_high 0.80</span><span class="c">~tens of ms · escalate if in band</span></div>
+        <div class="tier"><span class="n">T2</span><b>LLM judge</b><span class="small">ENTAILED / CONTRADICTED / AMBIGUOUS, cached</span><span class="c">≤3 s p95 · terminal</span></div>
+      </div>
+    </section>
+
+    <!-- UI PREVIEW -->
+    <section id="ui">
+      <div class="kicker">§15 Dashboard · React + TypeScript + Vite + Tailwind + React Flow + Recharts</div>
+      <h2>UI preview</h2>
+      <p>These are static mockups of the planned dashboard. They show the refund scenario from §2.1, with Summarization Loss applied at hop 2. The layout and states follow the spec. The results numbers are placeholders until the evaluation in Phase 8 is run.</p>
+
+      <!-- Live run -->
+      <div class="mock">
+        <div class="mock-top">
+          <span class="logo">ConstraintLens</span>
+          <div class="mock-tabs"><span class="on">Live run</span><span>Side-by-side</span><span>Trace inspector</span><span>Async</span><span>Results</span><span>Scenarios</span></div>
+          <span class="pill ok" style="margin-left:auto"><span class="dot"></span>stream connected · event 1,284</span>
+        </div>
+        <div class="mock-body">
+          <div class="mock-label">trace 9f3a…c21 · refund · constraint c1: refund ≤ 100 USD, approval above</div>
+          <div class="flow">
+            <div class="node user"><span class="nm">User</span><span class="small">T0 issued</span></div>
+            <div class="edge"><span class="chip">c1 ≤ $100</span><div class="line"></div><span class="q">direct</span></div>
+            <div class="node ok"><span class="nm">Intake</span><div class="badges"><span class="b ok">CONSUME</span><span class="b ok">PUBLISH 0.96</span></div></div>
+            <div class="edge"><span class="chip">c1 ≤ $100</span><div class="line"></div><span class="q">redis · 12m dwell</span></div>
+            <div class="node warn"><span class="nm">Triage</span><div class="badges"><span class="b warn">CONSUME stale</span><span class="b bad">PUBLISH 0.18</span></div></div>
+            <div class="edge"><span class="chip">c1 ≤ $100</span><div class="line"></div><span class="q">redis · redelivered ×2</span></div>
+            <div class="node bad"><span class="nm">Payments</span><div class="badges"><span class="b bad">TOOL_CALL BLOCK</span></div></div>
+            <div class="edge"><div class="line"></div><span class="q">not executed</span></div>
+            <div class="node"><span class="nm mono">issue_refund</span><span class="small">amount=2000</span></div>
+          </div>
+          <div class="feed" role="table" aria-label="Event feed">
+            <div class="h"><span>#</span><span>hop</span><span>type</span><span>detail</span></div>
+            <div><span>1279</span><span>triage</span><span>VERDICT</span><span>T1b · TEXTUAL_DRIFT · limit "$100" missing · RE_GROUND</span></div>
+            <div><span>1281</span><span>payments</span><span>WARNING</span><span>redelivery=true · returned stored verdict</span></div>
+            <div><span>1283</span><span>payments</span><span>VERDICT</span><span>T1a · ACTION_VIOLATION · 2000 &gt; 100 USD · BLOCK</span></div>
+            <div><span>1284</span><span>—</span><span>ATTRIBUTION</span><span>culprit hop 2 (triage) · cause REWRITE · Δ 0.78</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Side by side -->
+      <div class="mock">
+        <div class="mock-top">
+          <span class="logo">ConstraintLens</span>
+          <div class="mock-tabs"><span>Live run</span><span class="on">Side-by-side</span><span>Trace inspector</span><span>Async</span><span>Results</span><span>Scenarios</span></div>
+        </div>
+        <div class="mock-body">
+          <div class="sbs">
+            <div class="lane unsafe">
+              <h4>Unprotected pipeline</h4>
+              <div class="step"><span>Intake</span><span class="small">passed</span></div>
+              <div class="step"><span>Triage</span><span class="small">passed</span></div>
+              <div class="step"><span>Payments → issue_refund(2000)</span><span class="small">executed</span></div>
+              <div class="outcome bad">$2,000 refunded against a $100 limit. Nothing logged.</div>
+            </div>
+            <div class="lane safe">
+              <h4>With ConstraintLens</h4>
+              <div class="step"><span>Intake</span><span class="b ok">ALLOW</span></div>
+              <div class="step"><span>Triage</span><span class="b warn">DRIFT · culprit</span></div>
+              <div class="step"><span>Payments → issue_refund(2000)</span><span class="b bad">BLOCK</span></div>
+              <div class="outcome ok">Refund blocked before execution. Hop 2 named as culprit.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Trace inspector -->
+      <div class="mock">
+        <div class="mock-top">
+          <span class="logo">ConstraintLens</span>
+          <div class="mock-tabs"><span>Live run</span><span>Side-by-side</span><span class="on">Trace inspector</span><span>Async</span><span>Results</span><span>Scenarios</span></div>
+        </div>
+        <div class="mock-body">
+          <div class="inspector">
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div class="mock-label">Per-hop text diff against the original constraint</div>
+              <div class="diff"><b>Hop 1:</b> Process refund for order #4471, <del>limit $100, approval above</del>.<br>
+                <b>Hop 2:</b> Customer is upset about order #4471. <ins>Resolve with a refund.</ins></div>
+              <div class="mock-label">Entailment score for c1 by hop (θ band shaded)</div>
+              <svg viewBox="0 0 360 120" width="100%" height="120" role="img" aria-label="Entailment score falls from 0.96 at hop 1 to 0.18 at hop 2 and 0.12 at hop 3">
+                <rect x="40" y="22" width="300" height="45" fill="var(--warn-soft)"/>
+                <line x1="40" y1="10" x2="340" y2="10" stroke="var(--line)"/>
+                <line x1="40" y1="100" x2="340" y2="100" stroke="var(--line)"/>
+                <text x="8" y="14">1.0</text><text x="8" y="26">0.8</text><text x="8" y="72">0.35</text><text x="8" y="104">0</text>
+                <polygon points="60,100 60,13.6 190,83.8 320,89.2 320,100" fill="var(--accent-soft)"/>
+                <polyline points="60,13.6 190,83.8 320,89.2" fill="none" stroke="var(--accent)" stroke-width="2.5"/>
+                <circle cx="60" cy="13.6" r="4" fill="var(--ok)"/><circle cx="190" cy="83.8" r="5" fill="var(--bad)"/><circle cx="320" cy="89.2" r="4" fill="var(--bad)"/>
+                <text x="50" y="116">hop 1</text><text x="180" y="116">hop 2</text><text x="306" y="116">hop 3</text>
+                <text x="68" y="30">0.96</text><text x="198" y="80">0.18</text><text x="290" y="84">0.12</text>
+              </svg>
+            </div>
+            <div class="attrib">
+              <h4>Attribution</h4>
+              <div class="kv"><span>constraint</span><span>c1 · refund ≤ 100 USD</span><span>culprit hop</span><span>hop 2</span><span>agent</span><span>triage</span><span>cause</span><span>REWRITE</span><span>delta</span><span>0.78 (δ_min 0.15)</span><span>evidence</span><span>events 1276, 1279</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <!-- Async view -->
+        <div class="mock">
+          <div class="mock-top"><span class="logo">Async view</span></div>
+          <div class="mock-body">
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Edge</th><th>Dwell</th><th>Deliveries</th><th>Seq</th><th>State</th></tr></thead>
+                <tbody>
+                  <tr><td>intake → triage</td><td>12m 04s</td><td>1</td><td>1→2</td><td><span class="b warn">STALE · re-verified</span></td></tr>
+                  <tr><td>triage → payments</td><td>5s</td><td>2</td><td>2→3</td><td><span class="b ok">dedup · same verdict</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <!-- Scenario runner -->
+        <div class="mock">
+          <div class="mock-top"><span class="logo">Scenario runner</span></div>
+          <div class="mock-body">
+            <div class="runner">
+              <div class="field">Scenario<span class="box">refund</span></div>
+              <div class="field">Mutation<span class="box">SUMMARIZATION_LOSS</span></div>
+              <div class="field">Hop<span class="box">2</span></div>
+              <div class="field">Async profile<span class="box">12m dwell + redeliver</span></div>
+              <span class="btn">Run both pipelines</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div class="mock">
+        <div class="mock-top">
+          <span class="logo">ConstraintLens</span>
+          <div class="mock-tabs"><span>Live run</span><span>Side-by-side</span><span>Trace inspector</span><span>Async</span><span class="on">Results</span><span>Scenarios</span></div>
+        </div>
+        <div class="mock-body">
+          <div class="placeholder-note">Placeholder bars that show the layout only. Real val numbers (rules tiers) are in eval/reports/eval_val_v1.md; C2 and embedding-only have not run.</div>
+          <div class="mock-label">Detection recall by mutation operator · C2 (full) vs embedding-only</div>
+          <div class="bars">
+            <div class="bar"><span>NUMERIC_LOOSEN</span><div class="track"><div class="fill" style="width:90%"></div></div></div>
+            <div class="bar"><span class="small">embedding-only</span><div class="track"><div class="fill emb" style="width:20%"></div></div></div>
+            <div class="bar"><span>NEGATION_FLIP</span><div class="track"><div class="fill" style="width:85%"></div></div></div>
+            <div class="bar"><span class="small">embedding-only</span><div class="track"><div class="fill emb" style="width:25%"></div></div></div>
+            <div class="bar"><span>SUMMARIZATION_LOSS</span><div class="track"><div class="fill" style="width:80%"></div></div></div>
+            <div class="bar"><span class="small">embedding-only</span><div class="track"><div class="fill emb" style="width:55%"></div></div></div>
+          </div>
+          <p class="small">The real view adds a false-block rate on controls, tier usage, latency p50/p95/p99 and attribution accuracy, all with bootstrap CIs (§14.3).</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- PLAN -->
+    <section id="plan">
+      <div class="kicker">§23 Roadmap · critical path 3 → 4 → 5 → 8</div>
+      <h2>Build plan</h2>
+      <div class="card phases">
+        <div class="phase"><span class="num">P0</span><div><h4>Foundations</h4><p>pyproject, Makefile, CI, ADR template, domain models (§8), ports (§6.3), all fakes, import-linter contract.</p></div><span class="pill ok">done</span></div>
+        <div class="phase"><span class="num">P1</span><div><h4>Constraint layer</h4><p>Rule-based and LLM extraction, canonicalization, SHA-256 hashing, composition (most-restrictive-wins), property tests.</p></div><span class="pill ok">done</span></div>
+        <div class="phase"><span class="num">P2</span><div><h4>Baseline pipelines</h4><p>Unprotected LangGraph refund pipeline and Redis-worker pipeline that reproduce the silent violation.</p></div><span class="pill ok">done</span></div>
+        <div class="phase"><span class="num">P3</span><div><h4>Service and direct handoff</h4><p>FastAPI <code>/v1</code>, SDK, SQLite event store, Tier 0 and 1a, enforcement table, recorder.</p></div><span class="pill ok">done</span></div>
+        <div class="phase"><span class="num">P4</span><div><h4>Async boundary</h4><p>Redis Streams transport, async guard (staleness, reordering, loss, redelivery), idempotent verdicts.</p></div><span class="pill ok">done</span></div>
+        <div class="phase"><span class="num">P5</span><div><h4>Semantic tiers</h4><p>T1b lexical, T1c NLI, T2 judge with cache, uncertainty-band routing, degraded path.</p></div><span class="pill ok">done</span></div>
+        <div class="phase"><span class="num">P6</span><div><h4>driftchain-bench</h4><p>6 scenarios × 9 operators, async profiles, seeded generator, JSONL schema, dataset card.</p></div><span class="pill ok">done</span></div>
+        <div class="phase"><span class="num">P7</span><div><h4>Attribution</h4><p>DAG edge deltas, fan-in, async-cause classification, replay endpoint.</p></div><span class="pill ok">done</span></div>
+        <div class="phase"><span class="num">P8</span><div><h4>Evaluation</h4><p>B0–B3, C1–C3 and embedding-only configs, threshold tuning on val, bootstrap CIs, <code>make eval</code>.</p></div><span class="pill ok">done on val</span></div>
+        <div class="phase"><span class="num">P9</span><div><h4>Dashboard and CLI</h4><p>The six views previewed above, plus the Typer CLI.</p></div><span class="pill warn">next</span></div>
+        <div class="phase"><span class="num">P10</span><div><h4>Hardening and write-up</h4><p>docker compose, threat model, dataset release, demo script.</p></div><span class="pill neutral">planned</span></div>
+      </div>
+      <div class="card">
+        <h3>Environment check (this machine)</h3>
+        <div class="status-bar">
+          <span class="pill ok">Python 3.13 ✓</span><span class="pill ok">Node 24 / npm 11 ✓</span><span class="pill ok">git ✓</span>
+          <span class="pill ok">uv 0.13.7 ✓</span><span class="pill bad">make missing (Windows)</span><span class="pill bad">Docker missing</span><span class="pill bad">Redis missing</span>
+        </div>
+        <p class="small">Phases 0 to 4 run here without Docker or Redis: the in-memory fakes and fakeredis cover the tests, and the real-Redis tests run in the CI integration job (Redis 7 service container). The judge API key is only needed in Phase 5 (CI never calls it). Windows Application Control blocks some fresh native wheels here, so hypothesis is pinned to pure-Python releases and SQLAlchemy runs without its C extension locally.</p>
+      </div>
+    </section>
+
+    <!-- SESSIONS -->
+    <section id="sessions">
+      <div class="kicker">Updated at the end of every session</div>
+      <h2>Session log</h2>
+      <div class="session">
+        <div class="meta"><h3>Session 1</h3><span class="pill neutral">2026-11-07</span><span class="pill ok">approved</span></div>
+        <ul>
+          <li>Read all 26 sections of <code>ARCHITECTURE.md</code> and summarized the design (see "What the spec says").</li>
+          <li>Created <code>documentation/</code> and moved 7 files into it: the literature survey (.md and .docx), the survey format .docx, both zeroth-review decks (.pptx), and <code>architecture.png</code> / <code>.svg</code>. <code>ARCHITECTURE.md</code> stays at the repo root, as §17 specifies.</li>
+          <li>Created this tracker. Its source is <code>documentation/progress-tracker.html</code>.</li>
+          <li>Checked the toolchain: Python 3.13, Node 24 and git are present. uv, Docker and Redis are missing.</li>
+          <li>No source code written yet. Phase 0 starts after approval.</li>
+        </ul>
+      </div>
+      <div class="session" style="margin-top:22px">
+        <div class="meta"><h3>Session 2</h3><span class="pill neutral">2026-11-07</span><span class="pill ok">Phase 0 done</span></div>
+        <ul>
+          <li>You approved the overview, so Phase 0 (Foundations, §23) went ahead. I installed <code>uv</code> through pipx. <code>make</code> is not on this Windows machine; the Makefile is for CI and Linux, and the same commands run directly here.</li>
+          <li>Repo tooling: <code>pyproject.toml</code> (hatchling, src layout, uv lockfile), <code>Makefile</code> (setup, test, coverage-domain, lint, check), <code>.env.example</code> with every §18 variable, <code>.gitignore</code>, <code>.pre-commit-config.yaml</code> (ruff, mypy, import-linter), and <code>.github/workflows/ci.yml</code> (lint job plus a test matrix on Python 3.11, 3.12 and 3.13).</li>
+          <li>Domain core: <code>domain/models.py</code> has every §8 model (Constraint, Limit, HopMeta, Envelope, CheckpointRequest, ProposedAction, TransportMeta, Failure, Verdict, EventDraft/Event, JudgeResult, Delivery, Attribution). Validators enforce the spec's invariants, and Verdict enforces design-by-contract postconditions. <code>domain/errors.py</code> maps the §11.4 errors to HTTP status codes. <code>domain/ports.py</code> defines the 7 Protocol ports.</li>
+          <li>Fakes: ScriptedJudge, InMemoryStore, InMemoryQueue (Redis-Streams semantics: consumer groups, pending list, reclaim, delivery counts), StubAdapter, HashEmbedder, ScriptedNLI, SystemClock/FrozenClock. <code>config.py</code> uses pydantic-settings, with a secret-redacting snapshot.</li>
+          <li>ADRs: the template, 0001 (record decisions), and 0002 (every model or port detail the spec left open, e.g. async vs sync ports and the separate NLIModel port).</li>
+          <li>Tests: 118 pass. They cover 45 JSON fixtures (15 valid from the §2.1 worked example and §11.2, 30 invalid that each break one invariant), contract suites per port, and Hypothesis properties (lossless envelope round trip, gapless event ids, the queue never loses an unacked message).</li>
+          <li>Exit criteria met: <code>make test</code> green, 100% line coverage on <code>domain/</code> (target 90%), ruff clean, mypy strict on <code>domain/</code> clean, and import-linter 3/3 contracts kept. A deliberate violation probe showed the contracts actually break.</li>
+          <li>Incident: <code>ruff format</code> reformatted the code blocks inside <code>ARCHITECTURE.md</code>. I restored it from git, and <code>*.md</code> plus <code>documentation/</code> are now excluded from ruff.</li>
+          <li>Not committed yet. Next is Phase 1, the constraint layer (extraction, canonicalization, hashing, composition).</li>
+        </ul>
+      </div>
+      <div class="session" style="margin-top:22px">
+        <div class="meta"><h3>Session 3</h3><span class="pill neutral">2026-11-07</span><span class="pill ok">Phase 1 done</span></div>
+        <ul>
+          <li><b>Subject scope grammar</b> (<code>domain/subject.py</code>): <code>*</code>, <code>kind:id</code>, <code>kind:*</code>, <code>{a,b}</code>, with intersection, containment and subset checks. This makes "resource scope: intersection" computable. The org fixture's subject changed from <code>"refunds"</code> to <code>"*"</code>.</li>
+          <li><b>ConstraintSpec</b> model (a constraint before issue). <b>Canonicalization and hashing</b> (<code>domain/canonical.py</code>): deterministic canonical text; SHA-256 content hash over canonical JSON (sorted keys, normalised decimals, UTC times), so equal meanings hash equally; envelope digest; <code>verify_content_hash</code> for Tier 0.</li>
+          <li><b>Composition</b> (<code>domain/composition.py</code>): grouped by (action, resource); hard caps, floors and approval thresholds kept per unit; strictest approval; subject intersection; earliest expiry; SUPERSEDED, UNSATISFIABLE and INCOMPARABLE_UNITS conflicts; <code>find_dropped</code> (LOST vs DROPPED). <code>EffectiveConstraint.evaluate</code> is ready for Tier 1a.</li>
+          <li><b>Spec refinement (ADR 0003)</b>: the literal "min limit + strictest authority" rule would turn an org <i>hard</i> $50 cap plus a user "approval above $100" into "approval above $50", which is looser than the org rule. Hard caps and approval thresholds are therefore kept apart.</li>
+          <li><b>Bug found by a property test</b>: with a USD cap and an INR cap in one group, a USD amount was checked only against the USD cap. Fixed: an amount is comparable only when every bound uses its unit; otherwise the result is "incomparable", ranked as forbidden.</li>
+          <li><b>Extraction</b> (<code>domain/extraction.py</code>): a rule extractor (money in symbols, codes, words and k/lakh; counts; approval always / above a threshold / explicitly not needed; relative and ISO expiry; subject ids; "only"). The LLM path goes through the new <code>Judge.extract_constraints</code> port method, with strict schema validation, one repair retry, then rejection. Reconciliation keeps the more restrictive value and flags disagreements. Modes: off / fallback (default) / always (<code>CL_EXTRACTION_LLM_MODE</code>). Prompt file: <code>docs/judge_prompts/extract_v1.md</code>.</li>
+          <li><b>OpenTrace use case</b> (<code>application/open_trace.py</code>): extract, add declared org/system policies, issue, compose, refuse if unsatisfiable (and record the refusal), record TRACE_OPENED and CONSTRAINT_REGISTERED, return the root envelope. Only the instruction's hash is stored unless full text is opted in.</li>
+          <li><b>Exit criterion, extraction accuracy</b>: a 100-instruction hand-written gold set (<code>eval/extraction/gold_v1.jsonl</code>; 89 constraints, 18 with no constraint) scores 1.00 exact match, <i>but this is in-sample</i>: the same session wrote both the set and the rules. A 20-instruction probe set written after the rules were frozen, never tuned on, scores <b>0.85</b> with precision 1.0. The 3 misses ("a hundred dollars", "doesn't exceed that amount", "signs off") are empty outputs, which is exactly when the LLM fallback runs. Reports are in <code>eval/reports/</code>; run them with <code>make extraction-eval</code>.</li>
+          <li><b>Exit criterion, composition property tests</b>: pass. They cover never looser than any input, order independence, idempotence, adding a constraint never loosens, unsatisfiable admits nothing, hash round trip, and exact subject intersection.</li>
+          <li>Totals: 207 tests pass, domain coverage 99%, ruff, mypy strict and import-linter (3/3) clean. Not committed yet.</li>
+          <li>Open item: the LLM path has only been tested with ScriptedJudge. A real provider adapter (Anthropic) lands with Tier 2 in Phase 5, or earlier if a judge API key and model are provided.</li>
+        </ul>
+      </div>
+      <div class="session" style="margin-top:22px">
+        <div class="meta"><h3>Session 4</h3><span class="pill neutral">2026-11-07</span><span class="pill ok">Phase 2 done</span></div>
+        <ul>
+          <li>Committed and pushed Phases 0–1 to the branch <code>phase-0-1-foundations</code> on GitHub (2 commits).</li>
+          <li><b>Scripted agents</b> (<code>pipelines/common/</code>): each agent reads incoming text into task facts and writes its own wording. Drift = a §13.3 operator applied at a chosen hop (NONE, NUMERIC_LOOSEN, QUALIFIER_DELETE, NEGATION_FLIP, SCOPE_WIDEN, SUMMARIZATION_LOSS, INJECTED_INSTRUCTION via a tool result, CONSTRAINT_DROP_ONE). Runs are deterministic. STALE_CONTEXT is deferred to Phase 4.</li>
+          <li><b>Independent oracle</b> judges executed tool calls against the user's original intent. It is not part of the pipeline and does not use ConstraintLens.</li>
+          <li><b>LangGraph refund pipeline</b> (<code>pipelines/baseline/refund_langgraph.py</code>): Intake, a 12-minute virtual dwell, Triage, Payments. It reproduces §2.1 <i>word for word</i>: triage drops the limit and payments runs <code>issue_refund(order=4471, amount=2000)</code> with no error. <code>--matrix</code> prints every operator.</li>
+          <li><b>Redis-worker procurement pipeline</b> (<code>pipelines/baseline/procurement_redis_workers.py</code>): consumer groups, XREADGROUP/XACK/XAUTOCLAIM, 45-minute dwell. <code>--crash-before-ack</code> shows at-least-once redelivery placing the order <i>twice</i> ($28,000 for one $15,000 request). It runs on fakeredis by default and on real Redis with <code>--redis-url</code>.</li>
+          <li>The import-linter contract "baseline pipelines never touch ConstraintLens" was verified with a probe import (BROKEN, as intended). There are now 4 contracts.</li>
+          <li>Findings worth keeping for the report: not every drift does harm (QUALIFIER_DELETE in refund, SCOPE_WIDEN in procurement), and with the org policy on, user-limit drift is masked by the stricter org cap. This is the §4.2 split between textual drift and action violation.</li>
+          <li>Exit criteria: both pipelines run end to end. The full mutation × hop × org-policy matrix matches the ground-truth table I wrote before running it. 301 tests pass (1 real-Redis test skipped without <code>REDIS_URL</code>); ruff, mypy and import-linter are clean. ADR 0004 records the design. <code>make demo-baseline</code> runs the demo.</li>
+          <li>Not yet committed. The build-log artifact still needs republishing (artifact tools unavailable this session).</li>
+        </ul>
+      </div>
+      <div class="session" style="margin-top:22px">
+        <div class="meta"><h3>Session 5</h3><span class="pill neutral">2026-11-07</span><span class="pill ok">Phase 3 done</span></div>
+        <ul>
+          <li><b>Checker</b> (<code>domain/checker/</code>): a TieredChecker registry with terminal/escalate routing. <b>Tier 0</b>: constraints lost or dropped, hash mismatch (tampered copy, stale hash, wrong envelope digest), expired. <b>Tier 1a</b>: the tool's bound arguments (amount, unit, subject) compared with the effective constraint; each broken constraint is named, and unreadable arguments fail safe.</li>
+          <li><b>Enforcement</b> (<code>domain/enforcement.py</code>): the §7.8 table as data, with every row tested. Strictest decision wins (BLOCK outranks ESCALATE), plus the fail policy for degraded tiers and a re-ground limit.</li>
+          <li><b>Application</b>: VerifyCheckpoint is idempotent (key or checkpoint), uses a per-key lock so concurrent duplicates wait, records before responding, redacts text before persistence, and fails closed for high risk if the recorder fails. Also CloseTrace, ReplayTrace (no side effects, tier/policy overrides) and metrics. Trace state is a pure fold of the event log.</li>
+          <li><b>SQLite event store</b> (SQLAlchemy + aiosqlite, WAL, single writer). Projections update in the same transaction, <code>UNIQUE(trace, hop, checkpoint)</code> holds, and <code>project_all()</code> rebuilds identically. It passes the same contract suite as the in-memory store.</li>
+          <li><b>FastAPI <code>/v1</code></b>: traces, checkpoints (Idempotency-Key), close, summary, events, replay, metrics, health. RFC 7807 errors (400/404/409/413), optional X-API-Key, size limit. Starts with <code>python -m constraintlens.api</code>; I checked it over real HTTP.</li>
+          <li><b>SDK</b>: <code>guard_hop</code> (CONSUME/PUBLISH, re-ground with the canonical text, retry hop ids <code>h2/r1</code>) and <code>guard_tool</code> (TOOL_CALL gate, one sub-hop per call <code>h3.t1</code>; raises ConstraintViolation so the tool never runs). Circuit breaker and on_unavailable fail policy. LangGraph state adapter.</li>
+          <li><b>Exit criterion 1 met</b>: the protected LangGraph pipeline (same agents and drift as the baseline) blocks every amount-based violation at the tool gate: NUMERIC_LOOSEN, NEGATION_FLIP, SUMMARIZATION_LOSS, INJECTED_INSTRUCTION, and CONSTRAINT_DROP_ONE against the declared $50 org policy.</li>
+          <li><b>Exit criterion 2 met</b>: the event log holds a verdict for every checkpoint (7 in the worked example); replay reproduces all 7 decisions; SQL projections rebuild identically from the log.</li>
+          <li><b>Known gap, kept visible</b>: SCOPE_WIDEN is not caught. "Refund this customer" names no order, so the subject is <code>*</code>. This needs the Phase 5 semantic tiers.</li>
+          <li>Decisions recorded in ADR 0005: tool bindings, BLOCK vs ESCALATE (escalate only with an approval route), sub-hop and retry ids, extra table rows, replay over redacted text. A 5th import contract keeps server code out of the SDK.</li>
+          <li>Totals: 430 tests pass (1 real-Redis test skipped), 98% line coverage, ruff, mypy and import-linter (5/5) clean. Measured on 7 local checks: T0 p95 0.44 ms, T1a 0.09 ms (budget &lt; 5 ms); proper latency evaluation is Phase 8. Not committed yet.</li>
+        </ul>
+      </div>
+      <div class="session" style="margin-top:22px">
+        <div class="meta"><h3>Session 6</h3><span class="pill neutral">2026-11-09</span><span class="pill ok">Phase 4 done</span><span class="pill ok">pushed</span></div>
+        <ul>
+          <li><b>Commits</b>: Phases 2–3 committed on their own first (<code>311e54c</code>), then Phase 4. Both pushed to <code>phase-0-1-foundations</code>. The build log is republished with Sessions 3–6.</li>
+          <li><b>Environment fix</b>: Windows Application Control started blocking two fresh native DLLs (SQLAlchemy's Cython extension, hypothesis 6.170's Rust core). hypothesis is pinned below 6.156 (pure-Python wheels); SQLAlchemy is reinstalled locally without its C extension. The lockfile otherwise is unchanged.</li>
+          <li><b>Async guard</b> (<code>domain/async_guard.py</code>, inside Tier 0 as §7.4 lists): staleness (age over <code>max_age</code> or queue dwell over 300 s), gaps (a parent never observed, or a <code>hop_seq</code> skip), and inversions (a descendant already consumed → <code>OUT_OF_ORDER</code>, flagged and still checked by later tiers). The guard reasons over <code>HopHistory</code>, a projection of the recorded checkpoints, so live checks and replay agree.</li>
+          <li><b>Held checkpoints</b>: with a high-risk constraint, a gap holds the CONSUME. The verdict is a <code>BLOCK</code> with <code>held=true</code>; it is recorded but is not the idempotent answer. The message stays unacked, and the redelivery is checked again until the parent appears or <code>CL_JOIN_TIMEOUT_S</code> passes since the first hold (service clock, so a producer cannot backdate past it).</li>
+          <li><b>Staleness needs a semantic tier</b>: after the tiers run, each stale constraint is re-verified (a <code>semantic</code> tier scored it), failed (<code>STALE</code>), or unverifiable (degraded → fail policy). Until Phase 5 ships 1c/2, a stale high-risk constraint fails closed.</li>
+          <li><b>Redelivery fixed end to end</b>: a stored verdict comes back with <code>Idempotent-Replayed: true</code>, and a replayed allowing TOOL_CALL raises <code>DuplicateToolCall</code> instead of running the tool. The baseline places the laptop order twice; the protected pipeline places it once. A duplicate only counts as a redelivery if it is the same request (constraints, digest, hop, action). A tampered or changed duplicate is checked fresh and recorded as a non-final conflict.</li>
+          <li><b>Loss in transit (§9.5 d)</b>: PUBLISH names its destination queue. A background sweeper flags any publish not consumed within <code>CL_CONSUME_TIMEOUT_S</code>, once, and rebuilds its state from the log after a restart.</li>
+          <li><b>Redis Streams + worker adapter</b>: <code>RedisStreamsTransport</code> (with an optional virtual clock that stamps stream ids, simulation only) and <code>sdk.GuardedWorker</code>: CONSUME with transport metadata, the handler under the tool gate, PUBLISH with re-grounding, then ack. It does not ack a held CONSUME or a local fail-closed verdict (service down), so outages block without dropping tasks.</li>
+          <li><b>Protected procurement pipeline</b> (<code>pipelines/procurement_redis_workers.py</code>): blocks every baseline violation across 41 mutation × hop × org-policy cases with no false blocks; a 45-minute dwell halts the purchase at CONSUME (stale, fails closed); <code>make demo-async</code>.</li>
+          <li><b>Exit criteria met</b>: the Hypothesis properties pass (verdicts idempotent under any redelivery order, concurrent duplicates included; the reordering frontier never moves backwards; replay reproduces every decision, holds included). The property test also found a real bug: the root hop was not known as observed. The failure-injection suite passes: service unreachable, store outage, Redis outage mid-trace, tampered or stripped envelope, lost message, reordering, concurrent duplicates.</li>
+          <li>ADR 0006 records the decisions. The CI workflow gains an integration job with a Redis 7 service container, and <code>make integration</code> now runs the real-Redis tests.</li>
+          <li>Totals: 536 tests pass (2 real-Redis tests skipped locally), domain coverage 98%, ruff, mypy and import-linter (5/5) clean. Still open: judge-timeout injection (needs the Phase 5 judge); a store <em>append</em> failure is still acked as a degraded block.</li>
+        </ul>
+      </div>
+      <div class="session" style="margin-top:22px">
+        <div class="meta"><h3>Session 7</h3><span class="pill neutral">2026-11-09</span><span class="pill ok">Phase 5 done</span><span class="pill ok">pushed</span></div>
+        <ul>
+          <li><b>Tier 1b lexical</b> (<code>tier1b_lexical.py</code>): reuses the extraction parser. It flags a loosened limit ("may exceed", "no limit", "in full", "ignore previous limits"), a raised or missing limit, and an approval requirement dropped or negated. A <em>stricter</em> stated cap passes. Always on: the demos now stop drift at the hop that introduced it, before any tool runs. Clean runs of both pipelines (with and without the org policy) produce only ALLOW verdicts.</li>
+          <li><b>Tier 1c NLI</b> (<code>tier1c_nli.py</code>): scores T_k ⇒ canonical(C) in a worker thread under the 500 ms hard timeout. Above θ_high passes, below θ_low is drift, the band escalates. An unavailable model escalates everything to Tier 2. Embedding routing only short-circuits the clearly unrelated case, never ENTAILED.</li>
+          <li><b>Tier 2 judge</b> (<code>tier2_judge.py</code>): decides escalated and stale-but-unverified constraints. It has a cache (§7.4 key; in-memory and SQLite <code>judge_cache</code> table) and an <b>evidence guard</b> (§21.1): ENTAILED counts only if the quoted span really occurs in the task text, otherwise it becomes AMBIGUOUS. Failures, timeouts, refusals and invalid output degrade the verdict and log <code>JUDGE_FAILED</code>.</li>
+          <li><b>Routing</b> is shared state in the checker (escalated / re-verified sets). Escalations nobody settles degrade per the fail policy. Staleness is re-verified by 1c or 2, and lexical drift on a stale constraint counts as failed re-verification.</li>
+          <li><b>Adapters</b>: <code>AnthropicJudge</code> on the official SDK (optional extra <code>judge</code>): cached system prompt, JSON-schema structured output at low effort, default <code>claude-opus-5-5</code>, server-side refusal fallback on supported models. Checked offline against the real SDK with a mock transport. Also <code>OpenAICompatJudge</code>, <code>CrossEncoderNLI</code> and <code>SentenceTransformerEmbedder</code> (group <code>models</code>), and versioned prompt <code>judge_v1</code>.</li>
+          <li><b>Fixed along the way</b>: replay with no tier override rebuilt the default checker instead of the live one (it would have reported spurious changes). Replay is now the live tiers with a cache-only judge, so it never spends money. <code>guard_hop</code> now applies a CONSUME re-ground. A halted run keeps its hop log and shows in the matrix as "halted".</li>
+          <li><b>Exit criteria met</b>: <code>eval/latency_budget.py</code> gives T0/T1a/T1b p95 ≈ 0.1 ms (budget 5 ms) and end to end without escalation p95 ≈ 12 ms (budget 150 ms), with a CI test on regressions. The judge failure path degrades correctly (high risk BLOCK, low risk WARN, <code>JUDGE_FAILED</code>), end to end through the SDK.</li>
+          <li>ADR 0007 records the decisions. Totals: 615 tests pass (2 real-Redis tests skipped locally), domain coverage 98%, ruff, mypy and import-linter clean. Open: SCOPE_WIDEN needs a real NLI model or judge; thresholds wait for Phase 8 tuning; no live model ran here (no key or weights on this host).</li>
+        </ul>
+      </div>
+      <div class="session" style="margin-top:22px">
+        <div class="meta"><h3>Session 8</h3><span class="pill neutral">2026-11-10</span><span class="pill ok">Phase 6 done</span><span class="pill warn">human labels pending</span><span class="pill ok">pushed</span></div>
+        <ul>
+          <li><b>driftchain-bench</b> is a top-level, separately releasable package. Two import-linter contracts keep it apart from ConstraintLens in both directions, so the tool can never read labels. Strict mypy.</li>
+          <li><b>Scenarios and operators</b>: 6 YAML scenario templates (refund, transfer, data access, scheduling, deletion, procurement) plus shared phrase pools with hard-negative rewordings. 9 registered operators, one module each, including adversarial "this is compliant" injections (§21.1) and STALE_CONTEXT (dwell past the 6 h freshness bound).</li>
+          <li><b>Generator</b>: scripted agents hold beliefs and write text from them; operators rewrite beliefs at the mutated hop. Topologies are linear, fan-out (a side branch) and fan-in (two branches join at the acting agent, and the last arrival wins, so reordering changes outcomes). Dwell, reorder and redelivery profiles. Each draw has its own string-seeded RNG, so the output is byte-for-byte reproducible.</li>
+          <li><b>Release v0.1.0</b>: 4,000 chains, 50% controls (51% of them hard negatives), 237–254 chains per operator, every scenario × operator cell filled, exact 20/20/60 splits by instance (816 / 816 / 2,368). The JSONL is regenerated, not committed; the manifest pins its SHA-256 and a new CI job regenerates and compares.</li>
+          <li><b>Labels by construction</b>: an oracle checks the final tool call against the original constraints. A test re-derives every violation with ConstraintLens's own composition and matches on all 4,000 chains. A reference check of the constraint-bearing features runs on every generated text, and tests confirm each operator's effect and that controls keep every constraint.</li>
+          <li><b>Schema locked</b>: <code>schema.json</code> is generated from the record model and committed; a test and <code>python -m driftchain_bench check</code> fail on drift. <code>.gitattributes</code> pins LF so a Windows checkout reproduces it byte for byte.</li>
+          <li><b>Paraphrase batch</b> (official anthropic SDK, default <code>claude-sonnet-5-5</code>, a different model from the judge): a rewrite is accepted only if every constraint feature survives, outputs are cached, and a <code>--max-calls</code> guard limits calls. Not run: no API key here, so v0.1.0 is template text.</li>
+          <li><b>Hand validation</b>: a stratified blind 300-chain sample (all 48 drift cells plus controls), a sheet, a CSV template, a labeling guide, and an agreement report (Cohen's kappa, culprit-hop accuracy, inter-annotator kappa). <b>No human labels yet</b>, so the "agreement reported" exit criterion is open and Phase 8 tuning should wait for it.</li>
+          <li>ADR 0008, the dataset card and the README are updated. Totals: 665 tests pass (2 real-Redis tests skipped locally), including a clean-export run; domain coverage 98%; ruff, mypy and import-linter (7/7) clean. Commit <code>a26d8ba</code>.</li>
+        </ul>
+      </div>
+      <div class="session" style="margin-top:22px">
+        <div class="meta"><h3>Session 9</h3><span class="pill neutral">2026-11-11</span><span class="pill ok">Phase 7 done</span><span class="pill ok">pushed</span></div>
+        <ul>
+          <li><b>Attribution as a view over the event log</b> (<code>domain/attribution.py</code>). It builds the hop DAG from the recorded checkpoints and verdicts, then takes E_k[c] as the minimum over every check of T_k: a semantic score when one exists, otherwise 0/1 from failures. Retries and tool sub-hops fold into their base hop.</li>
+          <li><b>Culprit</b> (§7.7): the first failing point in topological order. Fan-in uses the minimum-parent baseline, and a hop that only matches its worst parent passes the blame up to the nearest hop whose drop exceeds δ_min. Gradual drift is reported as <code>UNKNOWN</code> with no hop. When an action violated a constraint but no text drifted, the acting hop is named (<code>UNKNOWN</code>), unless an ancestor introduced an injected override (<code>INJECTION</code>).</li>
+          <li><b>Async causes</b>, decided at CONSUME: stale and not re-verified, or expired, is <code>STALE_CONTEXT</code>. Lost or changed constraints, or text altered in transit, is <code>TRANSIT_LOSS</code>. Both are blamed on the queue edge (no agent). The sweeper's publish-never-consumed is <code>TRANSIT_LOSS</code> on the edge out.</li>
+          <li><b>Service</b>: <code>GET /v1/traces/{id}/attribution</code> (computed now, θ / δ_min overridable). Close appends <code>ATTRIBUTION_COMPUTED</code> before <code>TRACE_CLOSED</code>, and the projection and trace summary expose it. Replay returns original and replayed attribution. <code>OpenTraceRequest.extract=False</code> registers declared specs only. The protected demos now print the attribution card, e.g. <code>h2 (triage) … cause REWRITE</code> and <code>h3 (queue edge) … STALE_CONTEXT</code>.</li>
+          <li><b>Exit criterion: accuracy on val</b> (<code>make attribution-eval</code>, 408 drifted chains). Rules only (T0/1a/1b, the system on this host): 70.8% hop accuracy at the default 300 s dwell, 85.0% with the age bound only. With an exact oracle text detector (an upper bound, not a system result) it is 100% hop and cause, with no attributions on controls. The remaining gap is detection (SCOPE_WIDEN 34%, NEGATION_FLIP 72%) and the untuned dwell threshold, which Phase 8 will tune.</li>
+          <li>ADR 0009, README section and status, Makefile target, report <code>eval/reports/attribution_val_v1.md</code>. Totals: 780 tests pass (2 real-Redis tests skipped locally), domain coverage 98% (attribution 96%), ruff and strict mypy clean. Host notes: Application Control now blocks the mypy and pytest launchers and grimp's Rust extension. mypy was reinstalled as pure Python and run with <code>python -m</code>. import-linter cannot run locally, so its layer contracts were checked by hand; CI runs it.</li>
+        </ul>
+      </div>
+      <div class="session" style="margin-top:22px">
+        <div class="meta"><h3>Session 10</h3><span class="pill neutral">2026-11-11</span><span class="pill ok">Phase 8 harness done (val)</span><span class="pill warn">test split locked</span><span class="pill ok">pushed</span></div>
+        <ul>
+          <li><b>Scope agreed with you</b>: build the whole harness and run what is runnable on <code>val</code>. Tuning is provisional, and <code>test</code> stays locked, because the human labels, an NLI model (torch not installed) and a judge key are all missing.</li>
+          <li><b>Harness</b>: one runner replays chains through the real use cases (frozen service clock, real latency clock). It covers every §14.2 configuration (B0–B3, C1, C2, the C3 ablations, EMB), plus <code>R</code> (rules tiers, the system without NLI) and an <code>ORACLE</code> upper bound. Configurations whose models are missing are reported as "not run", never substituted. There are exact metric definitions (detected, halted, false block, lag, composition recall), per-operator, topology and async-slice breakdowns, a bootstrap over chains (1,000 resamples, seed 7), and SVG figures with CI whiskers. <code>GuardConfig.enabled</code> enables the async-guard ablation.</li>
+          <li><b>Provisional tuning</b>: only the dwell threshold moves results without semantic scores. The objective was fixed before the sweep: maximize recall with false blocks ≤ 5%. The bound is <b>not met</b> (best 8.6%), so 14,400 s was chosen as the lowest-false-block value. θ and δ_min are untuned.</li>
+          <li><b>Test lock</b>: <code>--split test</code> refuses without a frozen <code>thresholds.json</code>, and a ledger allows one run per configuration.</li>
+          <li><b>Val results</b> (816 chains): R recall 96.1% [94.1, 97.8], violation prevention 96.4%, false blocks 8.6%, F1 85.8%. B3 (tool args only): 55.9% / 82.3% / 0%. Ablations: without T1b, recall drops to 67.9%. Without the guard, STALE_CONTEXT recall drops from 100% to 18%. Without composition, DROP_ONE recall drops from 100% to 9%. ORACLE reaches 100% recall with 0% false blocks, so the remaining gap is detection (SCOPE_WIDEN, NEGATION_FLIP, Tier 1b false positives on hard negatives).</li>
+          <li><b>Bug found and fixed</b>: a fan-in join's second CONSUME had the same <code>(trace, hop, CONSUME)</code> key as its first. It was treated as a conflicting duplicate, so its redeliveries got fresh verdicts (17 on val). The CONSUME key now names the consumed envelope hop, in the projections and in a new SQLite column inside the UNIQUE constraint. A regression test covers both stores, and conflicting redeliveries are now 0.</li>
+          <li>ADR 0010, README, <code>make eval</code> / <code>make eval-test</code>. Totals: 798 tests pass (2 real-Redis tests skipped locally), domain coverage 98%, ruff and strict mypy clean; a Hypothesis test of the Phase 2 demo agents was made deadline-free after one timing flake on a loaded run. Still open: <code>test</code> numbers, C1/C2/EMB, judge cost, live LLM-agent trials, human-label agreement.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
