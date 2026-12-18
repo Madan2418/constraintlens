@@ -14,10 +14,11 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from constraintlens import __version__
 from constraintlens.api import errors
-from constraintlens.api.routes import system, traces
+from constraintlens.api.routes import demo, system, traces
 from constraintlens.api.wiring import Container, default_container
 from constraintlens.config import Settings
 
@@ -81,8 +82,16 @@ def create_app(settings: Settings | None = None, *, container: Container | None 
             )
         return await call_next(request)
 
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     app.include_router(system.router)
     app.include_router(traces.router)
+    app.include_router(demo.router)
     return app
 
 

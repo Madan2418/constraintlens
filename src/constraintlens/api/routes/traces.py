@@ -24,6 +24,7 @@ from constraintlens.domain.models import (
     TierId,
     Verdict,
 )
+from constraintlens.domain.projections import fold
 
 router = APIRouter(prefix="/v1", dependencies=[Authenticated], tags=["traces"])
 REPLAYED_HEADER = "Idempotent-Replayed"
@@ -66,6 +67,26 @@ class AttributionResponse(BaseModel):
     attributions: list[Attribution]
     #: What was recorded when the trace closed (ADR 0009); empty while it is open.
     recorded: list[Attribution]
+
+
+@router.get("/traces")
+async def list_traces(
+    c: ContainerDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[dict[str, Any]]:
+    """List recent traces folded from the event log for the dashboard inspector."""
+    all_events = await c.store.read_after(0)
+    by_trace: dict[UUID, list[Event]] = {}
+    for ev in all_events:
+        by_trace.setdefault(ev.trace_id, []).append(ev)
+    items: list[dict[str, Any]] = []
+    for tid, evs in list(by_trace.items())[-limit:][::-1]:
+        state = fold(tid, evs)
+        summary = summarise(state)
+        summary["opened_at"] = evs[0].occurred_at.isoformat() if evs else None
+        summary["event_count"] = len(evs)
+        items.append(summary)
+    return items
 
 
 @router.post("/traces", status_code=201)

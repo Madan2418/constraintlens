@@ -122,24 +122,118 @@ def _agreement(args: argparse.Namespace) -> int:
 
 def _paraphrase(args: argparse.Namespace) -> int:
     from driftchain_bench.paraphrase import (
-        AnthropicParaphraser,
+        ParaphraseConfigError,
         append_cache,
         paraphrase_chains,
+        paraphrase_chains_v2,
+        paraphrase_chains_v2_batched,
+        paraphraser_from_env,
         read_cache,
     )
 
     chains, _ = _load(args)
-    paraphraser = AnthropicParaphraser(model=args.model)
+    if args.split:
+        chains = [c for c in chains if c.split == args.split]
+    try:
+        paraphraser = paraphraser_from_env(
+            provider=args.provider,
+            model=args.model,
+            base_url=args.base_url,
+            prompt_version=args.prompt_version,
+            min_interval_s=args.min_interval,
+        )
+    except ParaphraseConfigError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     cache_path = Path(args.cache)
     cache = read_cache(cache_path)
-    new_chains, report, rows = asyncio.run(
-        paraphrase_chains(chains, paraphraser, cache=cache, max_calls=args.max_calls,
-                          concurrency=args.concurrency)
-    )  # fmt: skip
-    append_cache(cache_path, rows)
-    out = Path(args.out) if args.out else data_path().with_suffix(".paraphrased.jsonl")
+    if args.prompt_version == "v1":
+        new_chains, report, rows = asyncio.run(
+            paraphrase_chains(
+                chains,
+                paraphraser,
+                cache=cache,
+                max_calls=args.max_calls,
+                concurrency=args.concurrency,
+            )
+        )
+        append_cache(cache_path, rows)
+        out = Path(args.out) if args.out else data_path().with_suffix(".paraphrased.jsonl")
+    elif args.batch_size > 0:
+        new_chains, report, _ = asyncio.run(
+            paraphrase_chains_v2_batched(
+                chains,
+                paraphraser,
+                cache=cache,
+                cache_path=cache_path,
+                batch_size=args.batch_size,
+                release_version=args.release_version,
+                max_calls=args.max_calls,
+                max_retries=args.max_retries,
+                concurrency=args.concurrency,
+            )
+        )
+        out = (
+            Path(args.out)
+            if args.out
+            else data_path(version=args.release_version, seed=RELEASE_SEED, size=len(chains))
+        )
+    else:
+        new_chains, report, _ = asyncio.run(
+            paraphrase_chains_v2(
+                chains,
+                paraphraser,
+                cache=cache,
+                cache_path=cache_path,
+                release_version=args.release_version,
+                max_calls=args.max_calls,
+                max_retries=args.max_retries,
+                concurrency=args.concurrency,
+            )
+        )
+        out = (
+            Path(args.out)
+            if args.out
+            else data_path(version=args.release_version, seed=RELEASE_SEED, size=len(chains))
+        )
     sha = write_jsonl(new_chains, out)
+    if args.write_manifest:
+        manifest = {
+            "name": "driftchain-bench",
+            "generator_version": args.release_version,
+            "schema_version": SCHEMA_VERSION,
+            "seed": RELEASE_SEED,
+            "size": len(new_chains),
+            "file": out.name,
+            "sha256": sha,
+            "llm_paraphrase_model": paraphraser.model_id,
+            "trigger_phrase_fraction": report.trigger_phrase_fraction,
+            "statistics": statistics(new_chains),
+        }
+        mpath = manifest_path(args.release_version, RELEASE_SEED, len(new_chains))
+        write_manifest(mpath, manifest)
     print(json.dumps({**report.as_dict(), "out": str(out), "sha256": sha}, indent=2))
+    return 0
+
+
+def _export_labeling(args: argparse.Namespace) -> int:
+    from driftchain_bench.validate import sample_dir, write_blind_labeling_csv
+
+    chains, _ = _load(args)
+    out = Path(args.out) if args.out else sample_dir(GENERATOR_VERSION) / "blind_labeling.csv"
+    write_blind_labeling_csv(chains, out, sample_n=args.sample, seed=args.seed)
+    print(f"blind labeling CSV ({args.sample} chains) -> {out}")
+    return 0
+
+
+def _kappa(args: argparse.Namespace) -> int:
+    from driftchain_bench.kappa import compare_annotators, render_kappa_report
+
+    report = compare_annotators(Path(args.annotator_a), Path(args.annotator_b))
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(render_kappa_report(report), end="")
     return 0
 
 
@@ -187,14 +281,38 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--data")
     a.set_defaults(func=_agreement)
 
-    p = sub.add_parser("paraphrase", help="optional LLM paraphrase batch (billed per call)")
-    p.add_argument("--model", default="claude-sonnet-5-5")
+    p = sub.add_parser("paraphrase", help="LLM paraphrase batch (v1 preserving or v2 full)")
+    p.add_argument("--provider", default=None, help="groq | gemini | openai_compat | anthropic")
+    p.add_argument("--model", default=None)
+    p.add_argument("--base-url", default=None)
+    p.add_argument("--prompt-version", default="v2", choices=["v1", "v2", "v2b1"])
+    p.add_argument("--release-version", default="0.2.0")
+    p.add_argument("--split", default=None, choices=["dev", "val"])
+    p.add_argument("--batch-size", type=int, default=15, help="hops per batch call (0 = single)")
+    p.add_argument("--min-interval", type=float, default=0.0, help="min seconds between calls")
     p.add_argument("--max-calls", type=int, required=True)
+    p.add_argument("--max-retries", type=int, default=2)
     p.add_argument("--concurrency", type=int, default=4)
-    p.add_argument("--cache", default=str(Path(__file__).parent / "paraphrases" / "cache_v1.jsonl"))
+    p.add_argument("--cache", default=str(Path(__file__).parent / "paraphrases" / "cache_v2.jsonl"))
     p.add_argument("--data")
     p.add_argument("--out")
+    p.add_argument("--write-manifest", action="store_true")
     p.set_defaults(func=_paraphrase)
+
+    el = sub.add_parser(
+        "export-labeling", help="export blind 300-chain CSV for binary drift labeling"
+    )
+    el.add_argument("--sample", type=int, default=300)
+    el.add_argument("--seed", type=int, default=13)
+    el.add_argument("--data")
+    el.add_argument("--out")
+    el.set_defaults(func=_export_labeling)
+
+    k = sub.add_parser("kappa", help="compute two-annotator Cohen's kappa and list disagreements")
+    k.add_argument("--annotator-a", required=True)
+    k.add_argument("--annotator-b", required=True)
+    k.add_argument("--json", action="store_true")
+    k.set_defaults(func=_kappa)
 
     s = sub.add_parser("schema", help="check (or --write) schema.json")
     s.add_argument("--write", action="store_true")

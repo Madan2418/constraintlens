@@ -1,0 +1,149 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@layer base {
+  :root {
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-display: "Plus Jakarta Sans", "Inter", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #ffffff;
+    color: #0f172a;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* 3D Perspective & Depth Utilities */
+.scene-3d {
+  perspective: 1200px;
+  transform-style: preserve-3d;
+}
+
+.card-3d {
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.25s ease;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 8px 24px -6px rgba(15, 23, 42, 0.07),
+    0 0 0 1px rgba(226, 232, 240, 0.85);
+}
+
+.card-3d:hover {
+  box-shadow:
+    0 4px 10px rgba(15, 23, 42, 0.05),
+    0 22px 44px -12px rgba(79, 70, 229, 0.14),
+    0 0 0 1px rgba(199, 210, 254, 0.95);
+}
+
+.layer-pop {
+  transform: translateZ(18px);
+}
+
+/* 3D Floating Constraint Chip Animation */
+@keyframes float3d {
+  0%, 100% {
+    transform: translate3d(0, 0px, 14px) rotateX(4deg) rotateY(-4deg);
+  }
+  50% {
+    transform: translate3d(0, -5px, 24px) rotateX(-3deg) rotateY(4deg);
+  }
+}
+
+.animate-float-3d {
+  animation: float3d 4.2s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+
+/* 3D View Entrance Transition */
+@keyframes viewEnter3d {
+  from {
+    opacity: 0;
+    transform: perspective(1200px) translateY(10px) translateZ(-24px) rotateX(2deg);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1200px) translateY(0) translateZ(0) rotateX(0deg);
+  }
+}
+
+.view-enter-3d {
+  animation: viewEnter3d 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Animated Constraint Packet Gliding Along Pipeline Edge */
+@keyframes packetTravel {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  88% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+.edge-chip-3d {
+  box-shadow:
+    0 6px 16px -3px rgba(79, 70, 229, 0.25),
+    0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+/* Subtle 3D Pulse Ring for Blocked / Flagged Nodes */
+@keyframes pulseRing3d {
+  0% {
+    transform: scale(0.95) translateZ(0);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.12) translateZ(12px);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.12) translateZ(12px);
+    opacity: 0;
+  }
+}
+
+.pulse-ring-3d {
+  animation: pulseRing3d 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* React Flow crisp white canvas overrides */
+.react-flow__controls {
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.1) !important;
+}
+
+.react-flow__controls-button {
+  background: #ffffff !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  color: #334155 !important;
+}
+
+.react-flow__controls-button:hover {
+  background: #f8fafc !important;
+}

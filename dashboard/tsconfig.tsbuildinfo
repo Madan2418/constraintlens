@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/api/client.ts","./src/components/tiltcard3d.tsx","./src/hooks/useeventstream.ts","./src/types/constraintlens.ts","./src/views/asyncview.tsx","./src/views/liverunview.tsx","./src/views/resultsview.tsx","./src/views/scenariorunnerview.tsx","./src/views/sidebysideview.tsx","./src/views/traceinspectorview.tsx"],"version":"5.9.3"}

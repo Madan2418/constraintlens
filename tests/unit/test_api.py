@@ -168,3 +168,29 @@ async def test_production_startup_builds_sqlite_store(tmp_path: Any) -> None:
         tid, _ = await open_trace(c)
         assert (await c.get(f"/v1/traces/{tid}")).status_code == 200
     assert db.exists()  # parent directory created, WAL database written
+
+
+async def test_dashboard_routes_and_demo_run() -> None:
+    app, _ = await build_app()
+    async with http_client(app) as c:
+        res = await c.post(
+            "/v1/demo/run",
+            json={
+                "scenario": "refund",
+                "mutation": "SUMMARIZATION_LOSS",
+                "mutated_hop": 2,
+                "org_policy": False,
+                "dwell_minutes": 12,
+                "redeliver": False,
+            },
+        )
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["baseline"]["outcome"] == "SILENT_VIOLATION"
+        assert body["protected"]["outcome"] == "BLOCKED"
+        traces = (await c.get("/v1/traces")).json()
+        assert len(traces) == 1
+        assert traces[0]["trace_id"] == body["trace_id"]
+        eval_res = await c.get("/v1/eval/val")
+        assert eval_res.status_code == 200
+        assert "eval" in eval_res.json()

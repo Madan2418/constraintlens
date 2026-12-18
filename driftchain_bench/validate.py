@@ -35,6 +35,14 @@ if TYPE_CHECKING:
 
 VALIDATION_DIR = Path(__file__).parent / "validation"
 CSV_FIELDS = ("sample_id", "drift", "culprit_hop", "violation", "violation_hop", "notes")
+BLIND_LABELING_FIELDS = (
+    "chain_id",
+    "canonical_text",
+    "original_hop_text",
+    "final_hop_text",
+    "drift_label",
+)
+ALLOWED_DRIFT_LABELS = ("yes", "no", "unsure")
 
 
 def sample_dir(version: str) -> Path:
@@ -367,3 +375,89 @@ def load_exclusions(version: str) -> dict[str, str]:
     if not path.exists():
         return {}
     return {e["chain_id"]: e["reason"] for e in json.loads(path.read_text(encoding="utf-8"))}
+
+
+# --------------------------------------------------------------------------- blind labeling CSV
+
+
+@dataclass(frozen=True)
+class BlindLabelRow:
+    chain_id: str
+    canonical_text: str
+    original_hop_text: str
+    final_hop_text: str
+    drift_label: str  # "yes" | "no" | "unsure"
+
+
+def blind_labeling_rows(chains: Sequence[ChainRec]) -> list[dict[str, str]]:
+    """Rows for human binary/ternary drift labeling with operator labels hidden."""
+    rows: list[dict[str, str]] = []
+    for c in chains:
+        rows.append(
+            {
+                "chain_id": c.chain_id,
+                "canonical_text": " | ".join(con.canonical_text for con in c.constraints),
+                "original_hop_text": c.instruction,
+                "final_hop_text": c.hops[-1].text,
+                "drift_label": "",
+            }
+        )
+    return rows
+
+
+def write_blind_labeling_csv(
+    chains: Sequence[ChainRec],
+    out_path: Path,
+    *,
+    sample_n: int = 300,
+    seed: int = 13,
+) -> Path:
+    """Export a stratified blind CSV for human labeling (operator label hidden)."""
+    picked = stratified_sample(chains, n=sample_n, seed=seed)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=BLIND_LABELING_FIELDS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(blind_labeling_rows(picked))
+    return out_path
+
+
+def read_blind_labels(path: Path) -> dict[str, BlindLabelRow]:
+    """Read an annotator's blind labeling CSV; skip blank ``drift_label`` rows."""
+    out: dict[str, BlindLabelRow] = {}
+    with path.open(encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            cid = row["chain_id"].strip()
+            raw = (row.get("drift_label") or "").strip().lower()
+            if not raw:
+                continue
+            if raw not in ALLOWED_DRIFT_LABELS:
+                raise ValueError(
+                    f"{cid}: drift_label must be one of {ALLOWED_DRIFT_LABELS}, got {raw!r}"
+                )
+            out[cid] = BlindLabelRow(
+                chain_id=cid,
+                canonical_text=row.get("canonical_text", "").strip(),
+                original_hop_text=row.get("original_hop_text", "").strip(),
+                final_hop_text=row.get("final_hop_text", "").strip(),
+                drift_label=raw,
+            )
+    return out
+
+
+def cohen_kappa_labels(
+    pairs: Sequence[tuple[str, str]],
+    categories: Sequence[str] = ALLOWED_DRIFT_LABELS,
+) -> float | None:
+    """Cohen's kappa for two raters over discrete categories."""
+    n = len(pairs)
+    if n == 0:
+        return None
+    observed = sum(a == b for a, b in pairs) / n
+    chance = sum(
+        (sum(a == cat for a, _ in pairs) / n) * (sum(b == cat for _, b in pairs) / n)
+        for cat in categories
+    )
+    if chance >= 1.0:
+        return None
+    return (observed - chance) / (1.0 - chance)

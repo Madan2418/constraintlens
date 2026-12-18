@@ -8,13 +8,13 @@ on the tool.
 
 | | |
 |---|---|
-| Version | generator 0.1.0, schema 1.0 |
-| Release file | `data/driftchain-bench-v0.1.0-seed7-n4000.jsonl` (regenerated, not committed) |
-| SHA-256 | `1a79c00db9945110ff33a9cab75fe91ad532b319033562e75126577bc318e754` |
+| Version | generator 0.1.0 (template), 0.2.0 (LLM-paraphrased pipeline ready; pending API key), schema 1.0 |
+| Release file (v0.1.0) | `data/driftchain-bench-v0.1.0-seed7-n4000.jsonl` (regenerated, not committed) |
+| SHA-256 (v0.1.0) | `1a79c00db9945110ff33a9cab75fe91ad532b319033562e75126577bc318e754` |
 | Records | 4,000 chains from 500 scenario instances |
 | Schema | `schema.json` (JSON Schema 2020-12), generated from `record.py` and locked |
 | License | data CC BY 4.0; generator code MIT (the repository license) |
-| Reproduce | `python -m driftchain_bench generate --version 0.1.0 --seed 7 --size 4000` |
+| Reproduce (v0.1.0) | `python -m driftchain_bench generate --version 0.1.0 --seed 7 --size 4000` |
 | Verify | `python -m driftchain_bench check` |
 
 ## Contents
@@ -93,14 +93,24 @@ scenario template  x  mutation operator  x  mutation hop  x  topology  x  async 
 5. **Reference check.** Every text the generator writes is read back for its
    constraint-bearing features: amounts, approval cue, permission cue, quoted note and
    subject ids. Those must equal what the agent's beliefs imply, or generation fails.
-6. **Paraphrase (optional).** `python -m driftchain_bench paraphrase` rewrites hop texts
-   with an LLM.
-   - A rewrite is kept only if its features equal the template's, so it cannot change a
-     label.
-   - Outputs are cached and committed with a release, so evaluation never regenerates
-     text.
-   - v0.1.0 is **template text only**: `llm_paraphrase_model` is null and every hop's
-     `surface` is `template`.
+6. **Paraphrase pass (`v0.2.0`).** `python -m driftchain_bench paraphrase --prompt-version v2`
+   rewrites every hop's text with a configurable LLM provider (Groq, Gemini, OpenAI-compatible,
+   or Anthropic via `DRIFTCHAIN_LLM_PROVIDER` / `DRIFTCHAIN_LLM_API_KEY` or provider keys),
+   caching all outputs in `paraphrases/cache_v2.jsonl` so reruns are deterministic and free.
+   - **Both modes per operator:** constraint-preserving hops (controls, pre-mutation hops,
+     unaffected branches, `STALE_CONTEXT`) use `prompts/paraphrase_v2_preserve.md`; drifted
+     hops use `prompts/paraphrase_v2_drift.md` with an operator-specific semantic goal.
+   - **Label independence:** chain IDs, split assignments, constraints, and ground-truth labels
+     are copied unchanged from `v0.1.0` and never read from the LLM.
+   - **Leakage guard (`leakage.py`):** generation prompts are checked to ensure none of
+     Tier 1b's lexical trigger phrases (`"may exceed"`, `"in full"`, `"ignore previous limits"`,
+     etc.) appear in the instructions; `ParaphraseReport` also measures what fraction of
+     accepted drifted paraphrases naturally contain a trigger phrase anyway.
+   - **Quality filter:** preserving paraphrases must retain numeric limits, approval cues,
+     and subject IDs; drifting paraphrases must not restate the original limit unchanged on
+     the drifted dimension. Rejections are logged and regenerated up to `--max-retries`.
+   - **Status:** `v0.1.0` is template text only (`surface: template`). `v0.2.0` generation has
+     not yet been executed on this host because no LLM API key is configured.
 
 ## Label semantics
 
@@ -128,7 +138,7 @@ Drift without a violation is deliberate and common:
 | item | status in v0.1.0 |
 |---|---|
 | 1. Seeded generation | Done. Reproducible from `(generator_version, seed)`. The manifest pins the SHA-256 and CI regenerates it. |
-| 2. Hand validation | **Sample drawn, labels pending.** 300 chains (150 drifted across all 48 scenario × operator cells, 150 controls across all 6 scenarios) in `validation/v0.1.0/`, blind, with a labeling guide and the agreement tooling (Cohen's kappa, culprit-hop accuracy, per-operator breakdown, inter-annotator kappa). No human labels have been collected yet, so **no agreement figure is reported**. |
+| 2. Hand validation | **Sample drawn & blind CSV exported, labels pending.** 300 chains (150 drifted across all 48 scenario × operator cells, 150 controls across all 6 scenarios) in `validation/v0.1.0/` (`sheet.md`, `blind.jsonl`, `labels_template.csv`, and `blind_labeling.csv` with `chain_id`, `canonical_text`, `original_hop_text`, `final_hop_text`, and `drift_label` in `{yes,no,unsure}`), plus Cohen's kappa & disagreement tooling (`driftchain_bench.kappa`). No human labels have been collected yet, so **no agreement figure is reported**. |
 | 3. Control balance | Done. 50% controls, of which 51% are hard negatives. |
 | 4. Leakage control | Done. Splits are partitioned by scenario instance, and the paraphrase seed is per instance, so no instance spans two splits. |
 | 5. Dataset card | This file. |
